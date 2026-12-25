@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import MethodLink from "./MethodLink.jsx";
+import SignInModal from "./SignInModal.jsx";
 import { createSuiteClient, hasSuiteAccess, parseSharpened, personIdFromUrl } from "./mi-session.js";
 import {
   saveMeeting, updateMeetingOutputs, listMeetings,
@@ -24,6 +25,8 @@ const OUTCOMES = [
 
 // The way back to the app, from the header and from the end of every result.
 const DASHBOARD_URL = "https://app.management-ignition.com/";
+// Meeting Ignite is not sold on its own. Subscriptions and access codes live in the app.
+const SUBSCRIBE_URL = "https://app.management-ignition.com/account";
 // PDF file names: tool, person, then what the work is about, so a saved file says what it is.
 const pdfName = (...parts) => parts
   .map(s => String(s || "").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60).trim())
@@ -439,96 +442,19 @@ function WhoCame({ team, attendeeIds, onToggle }) {
 
 // ─── Auth Modal ───────────────────────────────────────────────────────────────
 
-function AuthModal({ onClose }) {
-  const [email, setEmail] = useState(""), [sent, setSent] = useState(false), [loading, setLoading] = useState(false), [error, setError] = useState("");
-  const send = async () => {
-    if (!email.trim()) { setError("Please enter your email."); return; }
-    setLoading(true); setError("");
-    const { error: e } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: window.location.origin } });
-    if (e) { setError(e.message); setLoading(false); return; }
-    setSent(true); setLoading(false);
-  };
-  return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(27,42,74,0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
-      <div style={{ background: COLORS.white, borderRadius: 22, boxShadow: SHADOW, padding: "40px 36px", maxWidth: 420, width: "100%" }}>
-        {!sent ? (<>
-          <div style={{ textAlign: "center", marginBottom: 24 }}>
-            <h2 style={{ fontSize: 20, fontWeight: 700, color: COLORS.navy, margin: "0 0 8px", fontFamily: FONT.sans }}>Sign in to Meeting Ignite</h2>
-            <p style={{ fontSize: 14, color: COLORS.muted, margin: 0, fontFamily: FONT.sans, lineHeight: 1.6 }}>Enter your email and we will send you a magic link. No password needed.</p>
-          </div>
-          <input type="email" value={email} onChange={e => setEmail(e.target.value)} onKeyDown={e => e.key === "Enter" && send()} placeholder="your@email.com"
-            style={{ width: "100%", minHeight: 44, padding: "10px 16px", border: `1px solid ${COLORS.border}`, borderRadius: 10, fontSize: 15, color: COLORS.text, boxSizing: "border-box", fontFamily: FONT.sans, marginBottom: 12 }} />
-          {error && <p style={{ fontSize: 13, color: COLORS.red2, margin: "0 0 10px", fontFamily: FONT.sans }}>{error}</p>}
-          <button onClick={send} disabled={loading} style={{ width: "100%", minHeight: 44, padding: "0 24px", background: COLORS.navy, color: "#fff", border: "none", borderRadius: 10, fontSize: 15, fontWeight: 600, cursor: loading ? "not-allowed" : "pointer", fontFamily: FONT.sans, marginBottom: 10 }}>
-            {loading ? "Sending..." : "Send magic link"}
-          </button>
-          <button onClick={onClose} style={{ width: "100%", background: "none", border: "none", color: COLORS.muted, fontSize: 13, cursor: "pointer", padding: 4, fontFamily: FONT.sans }}>Cancel</button>
-        </>) : (
-          <div style={{ textAlign: "center" }}>
-            <h2 style={{ fontSize: 20, fontWeight: 700, color: COLORS.navy, margin: "0 0 10px", fontFamily: FONT.sans }}>Check your email</h2>
-            <p style={{ fontSize: 14, color: COLORS.muted, lineHeight: 1.6, margin: "0 0 20px", fontFamily: FONT.sans }}>We sent a magic link to <strong>{email}</strong>.</p>
-            <button onClick={onClose} style={{ background: "none", border: "none", color: COLORS.muted, fontSize: 13, cursor: "pointer", fontFamily: FONT.sans }}>Close</button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ─── Upgrade Modal ────────────────────────────────────────────────────────────
 
 function UpgradeModal({ onClose, triggered }) {
-  const [loadingPlan, setLoadingPlan] = useState(null), [checkoutError, setCheckoutError] = useState("");
-  const plans = [
-    { id: "monthly", name: "Monthly", price: "£4.99", period: "/month", desc: "Full access, cancel anytime.", highlight: false },
-    { id: "annual", name: "Annual", price: "£59.99", period: "/year", desc: "Best value: two months free.", highlight: true },
-    { id: "lifetime", name: "Lifetime", price: "£49.99", period: "one-off", desc: "Pay once, use forever.", highlight: false },
-  ];
-  const handleCheckout = async (planId) => {
-    setLoadingPlan(planId); setCheckoutError("");
-    try {
-      const r = await fetch("/api/stripe-checkout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: planId, origin: window.location.origin }) });
-      const d = await r.json();
-      if (d.url) { window.location.href = d.url; } else { setCheckoutError("Something went wrong."); setLoadingPlan(null); }
-    } catch { setCheckoutError("Something went wrong."); setLoadingPlan(null); }
-  };
+  const heading = triggered === "limit" ? `You have used your ${FREE_LIMIT} free meetings`
+    : triggered === "pdf" ? "The branded PDF comes with a subscription"
+    : "Meeting Ignite is part of Management Ignition";
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(27,42,74,0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
-      <div style={{ background: COLORS.white, borderRadius: 22, boxShadow: SHADOW, padding: "40px 36px", maxWidth: 520, width: "100%" }}>
-        <div style={{ textAlign: "center", marginBottom: 28 }}>
-          <h2 style={{ fontSize: 22, fontWeight: 700, color: COLORS.navy, margin: "0 0 8px", fontFamily: FONT.sans }}>
-            {triggered === "limit" ? "You have used your 3 free meetings" : triggered === "pdf" ? "Download this as a branded PDF" : "Meeting Ignite Pro"}
-          </h2>
-          <p style={{ fontSize: 14, color: COLORS.muted, margin: 0, lineHeight: 1.6, fontFamily: FONT.sans }}>{triggered === "pdf" ? "Pro lets you download the whole meeting, agenda, facilitation guide, and after the meeting the actions summary, follow-up note and process review, as a branded PDF." : "Unlimited meeting guides, agenda builder, facilitation notes, actions summaries, and follow-up notes."}</p>
-        </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 20 }}>
-          {plans.map(plan => (
-            <div key={plan.id} style={{ border: `1px solid ${plan.highlight ? COLORS.navy : COLORS.border}`, boxShadow: plan.highlight ? `inset 0 0 0 1px ${COLORS.navy}` : "none", borderRadius: 10, padding: "14px 18px", display: "flex", alignItems: "center", justifyContent: "space-between", background: COLORS.white, gap: 12, flexWrap: "wrap" }}>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
-                  <span style={{ fontSize: 14, fontWeight: 700, color: COLORS.navy, fontFamily: FONT.sans }}>{plan.name}</span>
-                  {plan.highlight && <Badge color="teal">Most popular</Badge>}
-                </div>
-                <p style={{ fontSize: 12.5, color: COLORS.muted, margin: 0, fontFamily: FONT.sans }}>{plan.desc}</p>
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 12, flexShrink: 0 }}>
-                <div style={{ textAlign: "right" }}>
-                  <span style={{ fontSize: 18, fontWeight: 700, color: COLORS.navy, fontFamily: FONT.sans }}>{plan.price}</span>
-                  <span style={{ fontSize: 12, color: COLORS.muted, fontFamily: FONT.sans }}> {plan.period}</span>
-                </div>
-                <button onClick={() => handleCheckout(plan.id)} disabled={!!loadingPlan}
-                  style={{ minHeight: 40, padding: "0 18px", background: plan.highlight ? COLORS.navy : COLORS.white, color: plan.highlight ? "#fff" : COLORS.navy, border: `1px solid ${plan.highlight ? COLORS.navy : COLORS.border}`, borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: loadingPlan ? "not-allowed" : "pointer", fontFamily: FONT.sans, opacity: loadingPlan && loadingPlan !== plan.id ? 0.5 : 1, minWidth: 80 }}>
-                  {loadingPlan === plan.id ? "..." : "Select"}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-        {checkoutError && <p style={{ fontSize: 13, color: COLORS.red2, textAlign: "center", margin: "0 0 12px", fontFamily: FONT.sans }}>{checkoutError}</p>}
-        <div style={{ borderTop: `1px solid ${COLORS.border}`, paddingTop: 16, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          <p style={{ fontSize: 12, color: COLORS.muted, margin: 0, fontFamily: FONT.sans }}>Secure payment by Stripe. Cancel anytime.</p>
-          <button onClick={onClose} style={{ background: "none", border: "none", color: COLORS.muted, fontSize: 13, cursor: "pointer", padding: 4, fontFamily: FONT.sans }}>Maybe later</button>
-        </div>
+    <div role="dialog" aria-modal="true" aria-label={heading} style={{ position: "fixed", inset: 0, background: "rgba(27,42,74,0.55)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20 }}>
+      <div style={{ background: COLORS.white, borderRadius: 22, boxShadow: SHADOW, padding: "40px 36px", maxWidth: 460, width: "100%", textAlign: "center" }}>
+        <h2 style={{ fontSize: 22, fontWeight: 700, color: COLORS.navy, margin: "0 0 10px", fontFamily: FONT.sans }}>{heading}</h2>
+        <p style={{ fontSize: 14, color: COLORS.muted, margin: "0 0 24px", lineHeight: 1.6, fontFamily: FONT.sans }}>One Management Ignition subscription opens all five tools, with a record for each person on your team and every guide as a branded PDF. If you have an access code, enter it on the same page.</p>
+        <a href={SUBSCRIBE_URL} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 44, padding: "0 24px", background: COLORS.navy, color: "#fff", borderRadius: 10, fontSize: 15, fontWeight: 600, textDecoration: "none", fontFamily: FONT.sans, marginBottom: 10 }}>See subscription options</a>
+        <button onClick={onClose} style={{ background: "none", border: "none", color: COLORS.muted, fontSize: 13, cursor: "pointer", padding: 4, fontFamily: FONT.sans }}>Maybe later</button>
       </div>
     </div>
   );
@@ -622,8 +548,8 @@ export default function MeetingIgnite() {
   const [closeWritten, setCloseWritten] = useState(null);
   const reviewItems = (oneCtx?.items || []).filter(it => it.kind === "action");
   const filledNewActions = newActions.filter(a => a.description.trim());
-  const [isPro, setIsPro] = useState(() => { try { return localStorage.getItem("mi_pro") === "true"; } catch { return false; } });
-  const [showSuccessBanner, setShowSuccessBanner] = useState(false);
+  // Access has one source: the signed-in account's subscription, read below.
+  const [isPro, setIsPro] = useState(false);
   const [user, setUser] = useState(null);
   const [outcomeCheck, setOutcomeCheck] = useState(null);
   const [sharpenedOutcome, setSharpenedOutcome] = useState("");
@@ -645,7 +571,7 @@ export default function MeetingIgnite() {
 
   // The suite: a subscription or code access is the one check, replacing the local flag.
   useEffect(() => {
-    if (!user) return;
+    if (!user) { setIsPro(false); return; }
     let cancelled = false;
     hasSuiteAccess(supabase).then(paid => { if (!cancelled && paid) setIsPro(true); });
     return () => { cancelled = true; };
@@ -710,16 +636,8 @@ export default function MeetingIgnite() {
     setHistoryState(listError ? "error" : "ready");
   };
 
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("session_id")) {
-      try { localStorage.setItem("mi_pro", "true"); } catch {}
-      setIsPro(true); setShowSuccessBanner(true);
-      window.history.replaceState({}, "", "/");
-      setTimeout(() => setShowSuccessBanner(false), 6000);
-    }
-    if (params.get("cancelled")) window.history.replaceState({}, "", "/");
-  }, []);
+  // Earlier versions kept a Pro flag in the browser. It no longer counts for anything.
+  useEffect(() => { try { localStorage.removeItem("mi_pro"); } catch {} }, []);
 
   useEffect(() => {
     if (prepForm.meetingType === "oneToOne" || (prepForm.meetingType && prepForm.groupExperience)) {
@@ -1149,7 +1067,6 @@ PROCESS_REVIEW: [Brief coaching notes for ${prepForm.managerName}: private, not 
 
   const signOut = async () => {
     await supabase.auth.signOut(); setUser(null); setIsPro(false);
-    try { localStorage.removeItem("mi_pro"); } catch {}
   };
 
   const remaining = isPro ? null : Math.max(0, FREE_LIMIT - usageCount);
@@ -1159,12 +1076,7 @@ PROCESS_REVIEW: [Brief coaching notes for ${prepForm.managerName}: private, not 
 
       {showUpgrade && <UpgradeModal onClose={() => setShowUpgrade(false)} triggered={upgradeTrigger} />}
       {showHistory && <HistoryPanel items={history} state={historyState} user={user} onClose={() => setShowHistory(false)} />}
-      {showAuth && <AuthModal onClose={() => setShowAuth(false)} />}
-      {showSuccessBanner && (
-        <div style={{ background: COLORS.tealLight, padding: "12px 24px", textAlign: "center" }}>
-          <span style={{ color: COLORS.navy, fontSize: 14, fontWeight: 600, fontFamily: FONT.sans }}>Payment successful. You now have unlimited access to Meeting Ignite Pro.</span>
-        </div>
-      )}
+      {showAuth && <SignInModal toolName="Meeting Ignite" supabase={supabase} theme={{ COLORS, FONT, SHADOW, danger: COLORS.red2 }} onClose={() => setShowAuth(false)} />}
 
       {/* ── Header ── */}
       <div style={{ height: 3, background: COLORS.tool }} />
@@ -1548,7 +1460,7 @@ PROCESS_REVIEW: [Brief coaching notes for ${prepForm.managerName}: private, not 
         <div style={{ borderTop: `1px solid ${COLORS.border}`, marginTop: 40, paddingTop: 20, textAlign: "center" }}>
           <p style={{ fontSize: 13, color: COLORS.muted, margin: 0, fontFamily: FONT.sans }}>
             Meeting Ignite, part of <a href="https://management-ignition.com" style={{ color: COLORS.navyMid, textUnderlineOffset: 4 }}>Management Ignition</a>
-            {!isPro && <> · {remaining} free {remaining === 1 ? "use" : "uses"} remaining · <span style={{ textDecoration: "underline", textUnderlineOffset: 4, cursor: "pointer", color: COLORS.navyMid }} onClick={() => { setUpgradeTrigger("manual"); setShowUpgrade(true); }}>Upgrade to Pro</span></>}
+            {!isPro && <> · {remaining} free {remaining === 1 ? "use" : "uses"} remaining · <span style={{ textDecoration: "underline", textUnderlineOffset: 4, cursor: "pointer", color: COLORS.navyMid }} onClick={() => { setUpgradeTrigger("manual"); setShowUpgrade(true); }}>Upgrade</span></>}
             {isPro && <> · <span style={{ color: COLORS.green, fontWeight: 600 }}>Pro, unlimited access</span></>}
           </p>
         </div>
