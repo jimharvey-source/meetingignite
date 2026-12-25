@@ -5,7 +5,7 @@ import {
   SIGNIN_THEME, StepHead, TextField, ToggleGroup, Reading, SharpenPanel, OutputBox,
   ResultBar, LastFree, UpgradeModal, Drawer, DrawerItem, HowItWorks, ToolFoot,
 } from "./ToolParts.jsx";
-import { createSuiteClient, hasSuiteAccess, parseSharpened, personIdFromUrl } from "./mi-session.js";
+import { createSuiteClient, hasSuiteAccess, loadManagerName, parseSharpened, personIdFromUrl } from "./mi-session.js";
 import {
   saveMeeting, updateMeetingOutputs, listMeetings,
   listTeam, loadPersonContext, assembleOneToOne, buildOneToOneAgenda, parseQuestions,
@@ -422,6 +422,17 @@ export default function MeetingIgnite() {
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  // The manager's name comes from their account. Keyed on the id, so it fills once and never
+  // comes back over a name the manager has cleared or changed.
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    loadManagerName(supabase, user.id).then(name => {
+      if (!cancelled && name) setPrepForm(p => ({ ...p, managerName: p.managerName || name }));
+    });
+    return () => { cancelled = true; };
+  }, [user?.id]);
 
   // The suite: a subscription or code access is the one check, replacing the local flag.
   useEffect(() => {
